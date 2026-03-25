@@ -1,0 +1,163 @@
+﻿@page "/todo-advance"
+@rendermode InteractiveServer
+
+@using Microsoft.AspNetCore.Components.QuickGrid
+@using Microsoft.EntityFrameworkCore
+@using CURDBlazorTutorial.Data
+
+@implements IDisposable
+
+@inject IDbContextFactory<AppDbContext> Db
+
+<div class="d-flex justify-content-between align-items-center mt-3">
+	<h2>Todo</h2>
+	@if (PageItemId == PAGE_INDEX_LIST)
+	{
+		<button type="button" class="btn btn-primary" @onclick="() => PageItemId = PAGE_INDEX_CREATE">Add Item</button>
+	}     
+</div>
+
+@if (PageItemId == PAGE_INDEX_LIST)
+{
+	<QuickGrid Items="FilteredTodos" Pagination="pagination"	>
+		<PropertyColumn Property="todo => todo.Title" Align="Align.Center" Sortable="true">
+			<ColumnOptions>
+				<div>
+					<input @bind="TitleSearch" @bind:event="oninput" type="search" autofocus />
+				</div>
+			</ColumnOptions>
+		</PropertyColumn>
+		<PropertyColumn Property="todo => todo.Done" Align="Align.Center"/>
+
+		<TemplateColumn Title="Action" Context="todo">
+			<div class="d-flex justify-content-start gap-3">
+				<button type="button" class="btn btn-warning" @onclick="() => EditItem(todo.Id)">
+					Edit
+				</button>
+				<button type="button" class="btn btn-danger" @onclick="() => DeleteItem(todo.Id)">
+					Delete
+				</button>
+			</div>
+		</TemplateColumn>
+	</QuickGrid>
+	<Paginator State="pagination" />
+}
+
+else
+{
+	<div class="card" style="max-width: 50rem;">
+		<div class="card-body">
+			<EditForm Model="InputtedItem" OnValidSubmit="SubmitItem" FormName="create" Enhance>
+				<DataAnnotationsValidator/>
+				<ValidationSummary class="text-danger" role="alert"/>
+				
+				<div class="row gap-3">
+					<div class="col-12">
+						<label for="title" class="form-label">Title</label>
+						<InputText @bind-value="InputtedItem.Title" id="title" class="form-control" />
+						<ValidationMessage For="() => InputtedItem.Title" class="text-danger"/>
+					</div>
+					<div class="col-12">
+						<InputCheckbox @bind-Value="InputtedItem.Done" id="isDone" class="form-check-input"/>
+						<label class="form-check-label" for="isDone">
+							Is Done
+						</label>
+						<ValidationMessage For="() => InputtedItem.Done" class="text-danger"/>
+					</div>
+					<div class="col-12 d-flex justify-content-end gap-2">
+						<button type="button" class="btn btn-primary" @onclick="() => PageItemId = PAGE_INDEX_LIST">Back</button>
+						<button type="submit" class="btn btn-success">Submit</button>
+					</div>
+				</div>
+			</EditForm>
+		</div>
+	</div>
+}
+
+@code {
+    private const int PAGE_INDEX_LIST = -2;
+
+    private const int PAGE_INDEX_CREATE = -1;
+
+    private int PageItemId { get; set; } = -2;
+
+	private string TitleSearch { get; set; }
+
+	private PaginationState pagination = new PaginationState { ItemsPerPage = 15 };
+
+    private AppDbContext context = default!;
+
+	private IQueryable<Data.Models.Todo> FilteredTodos => string.IsNullOrWhiteSpace(TitleSearch) 
+		? context.Todos.AsQueryable() 
+		: context.Todos.AsQueryable().Where(x => x.Title.Contains(TitleSearch));
+
+    private Data.Models.Todo? InputtedItem { get; set; }
+
+	public void Dispose() => context.Dispose();
+
+    protected override void OnInitialized()
+    {
+		context = Db.CreateDbContext();
+		InputtedItem = new Data.Models.Todo
+		{
+			Title = "",
+			Done = false
+		};
+    }
+
+	private void EditItem(int id)
+	{
+		var item = context.Todos.FirstOrDefault(x => x.Id == id);
+
+		if (item is not null)
+		{
+			InputtedItem?.Title = item.Title;
+			InputtedItem?.Done = item.Done;
+
+			PageItemId = id;
+		}
+	}
+
+	private void DeleteItem(int id)
+	{
+		var item = context.Todos.FirstOrDefault(x => x.Id == id);
+
+		if (item is not null)
+		{
+			context.Todos.Remove(item);
+			context.SaveChanges();
+		}
+	}
+
+	private void SubmitItem()
+	{
+		if (PageItemId == PAGE_INDEX_CREATE)
+		{
+			context.Todos.Add(new Data.Models.Todo
+			{
+				Title = InputtedItem?.Title,
+				Done = InputtedItem?.Done ?? false
+			});
+		}
+
+		else
+		{
+			var item = context.Todos.FirstOrDefault(x => x.Id == PageItemId);
+
+			if (item is not null)
+			{
+				item.Title = InputtedItem?.Title;
+				item.Done = InputtedItem?.Done ?? false;
+
+				context.Todos.Update(item);
+			}      
+		}
+
+		context.SaveChanges();
+
+		InputtedItem?.Title = "";
+		InputtedItem?.Done = false;
+
+		PageItemId = PAGE_INDEX_LIST;
+	}
+}
